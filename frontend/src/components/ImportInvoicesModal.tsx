@@ -12,6 +12,8 @@ interface ImportResult {
   unratedCurrencies: string[]
   contactsFromFile?: number
   extensionsSet?: number
+  // null o ausente: el archivo no traía la columna de pago domiciliado
+  directDebit?: { yes: number; partial: number; unreadable: number } | null
   phonesUpdated?: { customerId: number; name: string | null; previous: string; current: string }[]
   phonesReformatted?: number
   phoneConflicts?: { customerId: number; name: string | null; phone: string; reason: string }[]
@@ -110,6 +112,14 @@ export default function ImportInvoicesModal({ isOpen, onClose, onImported }: Pro
               <p className="text-xs text-zinc-400">
                 Contacts set: {result.contactsFromFile ?? 0} · Extensions set: {result.extensionsSet ?? 0} · Phone
                 formats unified: {result.phonesReformatted ?? 0}
+              </p>
+            )}
+
+            {result.directDebit && (
+              <p className="text-xs text-zinc-400">
+                Direct debit customers: {result.directDebit.yes}
+                {result.directDebit.partial > 0 && ` · ${result.directDebit.partial} with only some invoices on direct debit (not marked)`}
+                {result.directDebit.unreadable > 0 && ` · ${result.directDebit.unreadable} with a value that could not be read (unchanged)`}
               </p>
             )}
 

@@ -69,6 +69,7 @@ const registry: Record<string, ActionFn> = {
     if (!call.clientId) return
     await PaymentPromise.create({
       clientId: call.clientId,
+      callId: call._id,
       amount: ctx.amount ?? 0,
       promisedDate: ctx.payment_date ? new Date(ctx.payment_date) : new Date(),
       detectedByAI: true,

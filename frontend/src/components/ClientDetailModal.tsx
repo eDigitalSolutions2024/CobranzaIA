@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react"
-import { getClientDetail, createInvoice, updateInvoice, deleteInvoice } from "../services/clients"
+import { getClientDetail, createInvoice, updateInvoice, deleteInvoice, updateClient } from "../services/clients"
 import { getExchangeRates } from "../services/settings"
 import ExchangeRateModal from "./ExchangeRateModal"
 import {
@@ -10,6 +10,7 @@ import {
   dispositionLabel,
 } from "./CallTimeline"
 import FollowUpBadges from "./FollowUpBadges"
+import { hasRegisteredPayment } from "./paymentStatus"
 
 const STATUS_LABEL: Record<string, string> = {
   pending: "Pending", contacted: "Contacted", negotiating: "Negotiating",
@@ -388,6 +389,17 @@ export default function ClientDetailModal({ clientId, onClose, embedded = false 
       .catch(() => {})
   }, [clientId])
 
+  // Marca o desmarca el pago domiciliado a mano (el importador lo vuelve a escribir si el reporte trae la columna)
+  async function toggleDirectDebit(value: boolean) {
+    if (!clientId) return
+    try {
+      await updateClient(clientId, { directDebit: value })
+      await refresh()
+    } catch {
+      alert("Error updating direct debit")
+    }
+  }
+
   async function refresh() {
     if (!clientId) return
     getClientDetail(clientId).then(setData).catch(() => {})
@@ -481,8 +493,9 @@ export default function ClientDetailModal({ clientId, onClose, embedded = false 
   const transcriptModalCall = data?.calls?.find((c: any) => c._id === transcriptModalCallId)
   // data.promises viene ordenado por promisedDate (fecha del compromiso), no por cuándo
   // se registró — para "la última registrada" se necesita ordenar por createdAt.
-  const latestPromise = data?.promises?.length
-    ? [...data.promises].sort(
+  const onlyPromises = (data?.promises ?? []).filter((p: any) => (p.kind ?? "promise") === "promise")
+  const latestPromise = onlyPromises.length
+    ? [...onlyPromises].sort(
         (a: any, b: any) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
       )[0]
     : null
@@ -522,9 +535,12 @@ export default function ClientDetailModal({ clientId, onClose, embedded = false 
                     {client.collectionExcludedUntil && new Date(client.collectionExcludedUntil) > new Date() && (
                       <span
                         title={`Pausado del ciclo automático hasta el ${formatDate(client.collectionExcludedUntil)}`}
-                        className="rounded-full px-3 py-1 text-xs font-medium bg-green-500/10 text-green-400"
+                        className={`rounded-full px-3 py-1 text-xs font-medium ${
+                          hasRegisteredPayment(client) ? "bg-green-500/10 text-green-400" : "bg-blue-500/10 text-blue-400"
+                        }`}
                       >
-                        Payment registered · excluded until {formatDate(client.collectionExcludedUntil)} — {client.collectionExclusionReason}
+                        {hasRegisteredPayment(client) ? "Payment registered · excluded" : "Excluded"} until{" "}
+                        {formatDate(client.collectionExcludedUntil)} — {client.collectionExclusionReason}
                       </span>
                     )}
                   </div>
@@ -552,6 +568,15 @@ export default function ClientDetailModal({ clientId, onClose, embedded = false 
               {/* Details */}
               <div className="grid grid-cols-2 md:grid-cols-3 gap-x-6 gap-y-5 p-6 border-b border-zinc-800">
                 <Field label="Channel" value={client.channel} />
+                <Field
+                  label="Direct debit"
+                  value={
+                    <label className="inline-flex items-center gap-2 cursor-pointer">
+                      <input type="checkbox" checked={Boolean(client.directDebit)} onChange={(e) => toggleDirectDebit(e.target.checked)} />
+                      {client.directDebit ? "Yes" : "No"}
+                    </label>
+                  }
+                />
                 <Field label="Contact" value={client.contact} />
                 <Field label="Switchboard extension" value={client.knownExtension} />
                 <Field label="Team" value={client.team} />
@@ -629,10 +654,10 @@ export default function ClientDetailModal({ clientId, onClose, embedded = false 
                         <div className="flex items-center justify-between">
                           <div>
                             <p className="text-lg font-semibold text-white">
-                              {formatMoney(p.amount)} MXN
+                              {p.kind === "in_process" ? "Payment in process" : p.kind === "received" ? "Payment reported" : `${formatMoney(p.amount)} MXN`}
                             </p>
                             <p className="text-sm text-zinc-400 mt-0.5">
-                              Commitment date: <span className="text-zinc-200">{formatDate(p.promisedDate)}</span>
+                              {p.kind && p.kind !== "promise" ? "Reported on" : "Commitment date"}: <span className="text-zinc-200">{formatDate(p.promisedDate)}</span>
                             </p>
                             {p.notes && <p className="text-xs text-zinc-600 mt-1">{p.notes}</p>}
                           </div>

@@ -70,6 +70,19 @@ export function cleanContactName(raw: unknown): string | null {
 
 // Extensión que trae la celda "Ext" ("Ext 178", "ext.3055", "Ext: 307", "Ext 19, 20", "115"):
 // el primer grupo de dígitos. Si trae varias, queda la primera.
+// Celda "Pago domiciliado" del reporte: true / false, o null si trae algo que no se entiende (no se adivina).
+// Vacía cuenta como "no".
+export function parseDirectDebit(raw: unknown): boolean | null {
+  const value = String(raw ?? '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim()
+    .toLowerCase()
+  if (['si', 's', 'yes', 'y', 'x', '1', 'true', 'verdadero', 'domiciliado'].includes(value)) return true
+  if (['', 'no', 'n', '0', 'false', 'falso', '-', 'no domiciliado'].includes(value)) return false
+  return null
+}
+
 export function parseExtension(raw: unknown): string | null {
   const m = String(raw ?? '').match(/\d{1,6}/)
   return m ? m[0] : null

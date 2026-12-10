@@ -3,7 +3,9 @@ import Client from "../models/Client"
 import Message from "../models/Message"
 import Conversation from "../models/Conversation"
 import Call from "../models/Call"
+import PaymentPromise from "../models/PaymentPromise"
 import { buildClientReportFilter } from "../utils/reportFilters"
+import { distinctPayments, monthOfMexico, summarizeByMonth } from "../utils/paymentSummary"
 
 // Semanas (lunes a domingo) que muestra la gráfica de promesas
 const CHART_WEEKS = 8
@@ -18,8 +20,8 @@ function startOfWeek(d: Date): Date {
 }
 
 // Disposiciones de llamada que se refieren a un pago (Payment scheduled incluye las domiciliadas; Payment refused no
-// cuenta). La tarjeta Payment promises, la gráfica Voice calls overview y el filtro con el que se abre Calls usan
-// esta misma lista, para que los tres muestren el mismo número.
+// cuenta): el filtro con el que se abre Calls desde la tarjeta. La tarjeta y las gráficas NO cuentan llamadas, sino
+// el registro de pagos de los clientes (ver paymentRecord.service.ts), que sobrevive aunque se borren las llamadas.
 const PAYMENT_LIKE_DISPOSITIONS = ["Payment scheduled", "Payment in process", "Payment received"]
 
 // Todo se calcula en el servidor con agregaciones sobre TODOS los clientes (sin límite de
@@ -45,9 +47,8 @@ export async function getMetrics(req: Request, res: Response) {
       messageStatusAgg,
       conversationStatusAgg,
       callStatusAgg,
-      callsWithPromise,
       callsNoAnswer,
-      promiseRows,
+      paymentRows,
     ] = await Promise.all([
       Client.countDocuments(clientFilter),
       Client.countDocuments({ ...clientFilter, status: { $ne: "paid" } }),
@@ -69,13 +70,11 @@ export async function getMetrics(req: Request, res: Response) {
       Message.aggregate([{ $match: byClient }, { $group: { _id: "$status", count: { $sum: 1 } } }]),
       Conversation.aggregate([{ $match: byClient }, { $group: { _id: "$status", count: { $sum: 1 } } }]),
       Call.aggregate([{ $match: byClient }, { $group: { _id: "$status", count: { $sum: 1 } } }]),
-      Call.countDocuments({ ...byClient, disposition: { $in: PAYMENT_LIKE_DISPOSITIONS } }),
       Call.countDocuments({
         ...byClient,
         $or: [{ status: "failed" }, { disposition: { $in: ["No answer", "Voice mail"] } }],
       }),
-      // Gráfica semanal: las mismas llamadas que cuenta la tarjeta, de las últimas semanas
-      Call.find({ ...byClient, disposition: { $in: PAYMENT_LIKE_DISPOSITIONS }, createdAt: { $gte: since } }, "createdAt").lean(),
+      PaymentPromise.find({ ...byClient, status: { $ne: "cancelled" } }, "clientId callId kind amount promisedDate createdAt").lean(),
     ])
 
     const totalDebt = debtAgg[0]?.total || 0
@@ -111,11 +110,16 @@ export async function getMetrics(req: Request, res: Response) {
       if (c._id) { callStats[c._id] = c.count; totalCalls += c.count }
     })
 
-    // Serie semanal completa (las semanas sin llamadas salen en 0 para que la gráfica no se salte)
+    // Un plan de pagos en cuotas guarda varios registros de la misma llamada: para contar, valen como uno
+    const payments = distinctPayments<any>(paymentRows)
+    const month = monthOfMexico(new Date())
+    const monthAmount = summarizeByMonth(paymentRows).find((m) => m.month === month)?.amount ?? 0
+
+    // Serie semanal completa (las semanas sin pagos salen en 0 para que la gráfica no se salte)
     // Se agrupa en JS (en vez de $dateTrunc) para no exigir MongoDB 5.0+
     const weekly = new Map<number, number>()
-    promiseRows.forEach((call: any) => {
-      const key = startOfWeek(new Date(call.createdAt)).getTime()
+    payments.forEach((payment: any) => {
+      const key = startOfWeek(new Date(payment.createdAt)).getTime()
       weekly.set(key, (weekly.get(key) ?? 0) + 1)
     })
     const promiseWeekly = Array.from({ length: CHART_WEEKS }, (_, i) => {
@@ -129,13 +133,16 @@ export async function getMetrics(req: Request, res: Response) {
       totalDebt,
       recoveredDebt,
       // Tarjeta Payment promises: histórico, el mismo número que la gráfica Voice calls overview (callStats.withPromise)
-      paymentPromises: callsWithPromise,
+      paymentPromises: payments.length,
+      // Dinero prometido en el mes en curso (AAAA-MM)
+      paymentMonth: month,
+      paymentMonthAmount: monthAmount,
       paymentDispositions: PAYMENT_LIKE_DISPOSITIONS,
       responseRate,
       riskBreakdown,
       messageStats: { ...msgStats, total: totalMessages },
       conversationStats: convStats,
-      callStats: { ...callStats, total: totalCalls, withPromise: callsWithPromise, noAnswer: callsNoAnswer },
+      callStats: { ...callStats, total: totalCalls, withPromise: payments.length, noAnswer: callsNoAnswer },
       promiseWeekly,
     })
   } catch (error) {

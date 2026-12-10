@@ -4,7 +4,7 @@ import type { ReportFilterValue } from "../components/ReportFilters"
 // Sin sort: el orden de siempre (más recientes primero)
 export type ClientSort = "debt_desc" | "debt_asc" | "name_asc" | "name_desc"
 
-export type ClientsPage = { clients: any[]; total: number; page: number; pages: number }
+export type ClientsPage = { clients: any[]; total: number; page: number; pages: number; directDebitTotal?: number }
 
 // Una página de la tabla de clientes (el servidor ordena y corta, ver getClients en el
 // backend) — la tabla de Customer y el dashboard usan esta para poder recorrer TODOS los
@@ -13,10 +13,12 @@ export const getClientsPage = (
   sort: ClientSort | "recent",
   page: number,
   limit: number,
-  filters?: ReportFilterValue
+  filters?: ReportFilterValue,
+  directDebitOnly = false
 ): Promise<ClientsPage> => {
   const params = new URLSearchParams({ page: String(page), limit: String(limit) })
   if (sort !== "recent") params.set("sort", sort)
+  if (directDebitOnly) params.set("directDebit", "true")
   if (filters) Object.entries(filters).forEach(([key, value]) => value && params.set(key, String(value)))
   return api(`/clients?${params.toString()}`)
 }

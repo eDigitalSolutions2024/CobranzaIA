@@ -18,7 +18,7 @@ export default function RecoveryChart({ weeks, onViewCalls }: { weeks: PromiseWe
       <div className="rounded-xl border border-[var(--border)] bg-[var(--bg-card)] px-4 py-3 shadow-xl">
         <p className="text-sm text-[var(--text-secondary)]">{label}</p>
         <p className="text-lg font-bold text-white">
-          {Number(payload[0].value).toLocaleString("en-US")} payment {Number(payload[0].value) === 1 ? "call" : "calls"}
+          {Number(payload[0].value).toLocaleString("en-US")} {Number(payload[0].value) === 1 ? "payment" : "payments"}
         </p>
       </div>
     )
@@ -28,7 +28,7 @@ export default function RecoveryChart({ weeks, onViewCalls }: { weeks: PromiseWe
     <div className="flex h-full flex-col rounded-2xl border border-[var(--border)] bg-[var(--bg-main)] p-5">
       <div className="mb-4">
         <h2 className="text-lg font-semibold text-white">Weekly payment promises</h2>
-        <p className="text-sm text-[var(--text-secondary)]">Calls with a payment result per week (Mon–Sun), last 8 weeks</p>
+        <p className="text-sm text-[var(--text-secondary)]">Payments registered per week (Mon–Sun), last 8 weeks</p>
       </div>
 
       <div className="min-h-[250px] flex-1">

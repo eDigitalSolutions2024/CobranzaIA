@@ -7,7 +7,7 @@ import NewClientModal from "../components/NewClientModal"
 import ReportFilters, { EMPTY_REPORT_FILTERS, type ReportFilterValue } from "../components/ReportFilters"
 import BlacklistSection from "../components/BlacklistSection"
 import { getClientsPage } from "../services/clients"
-import { getMetrics } from "../services/metrics"
+import { getMetrics, exportPaymentReport } from "../services/metrics"
 import { CircleDollarSign, UsersRound, CircleCheckBig,
         ArrowUpNarrowWide, TriangleAlert, Siren,SquareCheckBig } from "lucide-react"
 import VoiceViewCall from "../components/VoiceViewCall"
@@ -20,8 +20,15 @@ interface Props {
 }
 const PAGE_SIZE = 25
 
+// "2026-12" → "December" (sin pasar por Date para que la zona horaria no mueva el mes)
+function monthName(month: string): string {
+  const names = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
+  return names[Number(month.split("-")[1]) - 1] ?? month
+}
+
 export default function DashboardPage({ onOpenCalls, setCardPage }: Props) {
   const [openModal, setOpenModal] = useState(false)
+  const [exportingPayments, setExportingPayments] = useState(false)
   const [loading, setLoading] = useState(true)
   const [page, setPage] = useState(1)
   const [pages, setPages] = useState(1)
@@ -55,6 +62,17 @@ export default function DashboardPage({ onOpenCalls, setCardPage }: Props) {
   function openPaymentCalls() {
     if (!metrics?.paymentDispositions) return
     onOpenCalls?.({ reportFilters, disposition: metrics.paymentDispositions.join("|") })
+  }
+
+  async function downloadPaymentReport() {
+    setExportingPayments(true)
+    try {
+      await exportPaymentReport(reportFilters)
+    } catch {
+      alert("Error exporting the payment report")
+    } finally {
+      setExportingPayments(false)
+    }
   }
 
   const clients = useMemo(() => {
@@ -131,13 +149,22 @@ export default function DashboardPage({ onOpenCalls, setCardPage }: Props) {
 
         <KpiCard
           title="Payment promises"
+          action={{
+            label: exportingPayments ? "Exporting..." : "Export by month (Excel)",
+            onClick: downloadPaymentReport,
+            busy: exportingPayments,
+          }}
           subtitle="All time · click to view calls"
           onClick={metrics?.paymentDispositions ? openPaymentCalls : undefined}
           icon={CircleCheckBig}
           colorIcon="var(--success)"
           size={50}
           value={loading ? "..." : String(metrics?.paymentPromises ?? 0)}
-          change=""
+          change={
+            metrics?.paymentMonth
+              ? `$${Number(metrics.paymentMonthAmount ?? 0).toLocaleString("en-US", { maximumFractionDigits: 0 })} MXN in ${monthName(metrics.paymentMonth)}`
+              : ""
+          }
         />
 
         <KpiCard

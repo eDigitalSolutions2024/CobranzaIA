@@ -4,6 +4,7 @@ import mongoose from 'mongoose'
 import Call from '../models/Call'
 import Client from '../models/Client'
 import PaymentPromise from '../models/PaymentPromise'
+import { recordPaymentFromCall } from '../services/paymentRecord.service'
 import { analyzePaymentCommitment, mentionsPayment } from '../services/paymentAudit.service'
 import { excludeForPayment, paymentExclusionReason, PAYMENT_DISPOSITIONS } from '../services/paymentExclusion.service'
 import { STATUS_OPTIONS, DispositionStatus, nextActionFor } from '../config/disposition'
@@ -150,6 +151,7 @@ export async function confirmPaymentAudit(req: Request, res: Response): Promise<
       if (disposition === 'Payment scheduled') {
         await PaymentPromise.create({
           clientId: call.clientId,
+          callId: call._id,
           amount,
           promisedDate: promiseDate,
           detectedByAI: true,
@@ -157,6 +159,11 @@ export async function confirmPaymentAudit(req: Request, res: Response): Promise<
         })
         await Client.findByIdAndUpdate(call.clientId, { paymentPromiseAmount: amount, datePromise: promiseDate })
       }
+      // En proceso / recibido también quedan guardados con el cliente (la promesa ya se creó arriba)
+      await recordPaymentFromCall(
+        { _id: call._id as mongoose.Types.ObjectId, clientId: call.clientId, callSid: call.callSid, createdAt: call.createdAt as Date },
+        disposition
+      )
       // El estado del cliente solo cambia si esta era su llamada más reciente
       const newer = await Call.exists({ clientId: call.clientId, createdAt: { $gt: call.createdAt } })
       if (!newer) {

@@ -22,6 +22,7 @@ import { AUTO_CYCLE_STEPS } from '../config/autoCall'
 import { activeServiceOutage } from './serviceHealth'
 import { planCallback, releaseCollectorCases } from './followUpEscalation.service'
 import { syncPaymentExclusions } from './paymentExclusion.service'
+import { syncPaymentRecords } from './paymentRecord.service'
 
 const BATCH_SIZE = Number(process.env.AUTO_CALL_BATCH_SIZE) || 12
 // Pausa entre un disparo y el siguiente dentro del mismo lote (default 120 s: 12 llamadas
@@ -414,6 +415,11 @@ export function startAutoCallScheduler(): void {
     { timezone: 'America/Mexico_City' }
   )
   resetWeeklyCycle().catch((err) => console.error('[AutoCall] Error reiniciando el ciclo semanal:', err))
+
+  // Guarda con cada cliente los pagos de las llamadas que aún no tenían registro (ver paymentRecord.service.ts)
+  syncPaymentRecords()
+    .then((n) => console.log(`[Payments] ${n} pago(s) de llamadas guardados en el registro de clientes.`))
+    .catch((err) => console.error('[Payments] Error guardando pagos de llamadas:', err))
 
   // Quien ya registró un pago este mes queda excluido (ver paymentExclusion.service.ts)
   syncPaymentExclusions()

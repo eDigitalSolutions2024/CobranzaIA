@@ -482,6 +482,13 @@ default:null
 // ciclo mientras alguien verifica de verdad (ver Ticket asociado). Si al mes siguiente la
 // deuda sigue abierta (el pago nunca se concretó), esta fecha ya pasó y el cliente vuelve a
 // ser elegible normalmente — no hace falta reincorporarlo a mano.
+// El pago del cliente está domiciliado (cargo automático). Viene del reporte de facturas (ver importInvoices) o se
+// marca a mano en la ficha; se muestra en la pestaña "Direct debit" de Customer.
+directDebit:{
+type:Boolean,
+default:false
+},
+
 collectionExcludedUntil:{
 type:Date,
 default:null

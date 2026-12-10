@@ -114,6 +114,9 @@ export default function ClientsPage() {
   const [page, setPage] = useState(1)
   const [pages, setPages] = useState(1)
   const [total, setTotal] = useState(0)
+  // Pestaña activa: todos los clientes o solo los de pago domiciliado
+  const [tab, setTab] = useState<"all" | "directDebit">("all")
+  const [directDebitTotal, setDirectDebitTotal] = useState(0)
   // Pasos del ciclo automático (AUTO_CYCLE_STEPS del backend) — Auto Outreach se muestra "x/N"
   const [autoCycleSteps, setAutoCycleSteps] = useState(4)
   useEffect(() => {
@@ -259,11 +262,12 @@ export default function ClientsPage() {
 
   useEffect(() => {
     loadClients()
-  }, [sort, page])
+  }, [sort, page, tab])
 
   async function loadClients() {
     try {
-      const data = await getClientsPage(sort, page, PAGE_SIZE)
+      const data = await getClientsPage(sort, page, PAGE_SIZE, undefined, tab === "directDebit")
+      setDirectDebitTotal(data.directDebitTotal ?? 0)
       setTotal(data.total)
       setPages(data.pages)
       // La página actual ya no existe (ej. se borró el último cliente de la última
@@ -276,6 +280,14 @@ export default function ClientsPage() {
     } catch (error) {
       console.log(error)
     }
+  }
+
+  function changeTab(next: "all" | "directDebit") {
+    if (next === tab) return
+    setClients([])
+    setTotal(0)
+    setPage(1)
+    setTab(next)
   }
 
   // Cambiar el orden regresa a la primera página (la página 3 de otro orden no tiene relación)
@@ -329,6 +341,20 @@ export default function ClientsPage() {
         </div>
 
         <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg-main)] p-6">
+          <div className="mb-4 flex gap-1 border-b border-zinc-800">
+            {([["all", "All customers"], ["directDebit", "Direct debit"]] as const).map(([key, label]) => (
+              <button
+                key={key}
+                onClick={() => changeTab(key)}
+                className={`px-4 py-2.5 text-sm font-medium transition-colors cursor-pointer ${
+                  tab === key ? "border-b-2 border-blue-500 text-white" : "text-zinc-500 hover:text-zinc-300"
+                }`}
+              >
+                {label}
+                {key === "directDebit" && <span className="ml-1.5 text-xs text-zinc-500">{directDebitTotal}</span>}
+              </button>
+            ))}
+          </div>
           <div className="overflow-x-auto">
             <table className="w-full">
               <thead>
@@ -394,6 +420,11 @@ export default function ClientsPage() {
                           </span>
                         )}
                         {hasRegisteredPayment(client) && <PaymentBadge client={client} />}
+                        {client.directDebit && (
+                          <span className="rounded-full bg-cyan-500/20 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-cyan-400 whitespace-nowrap">
+                            Direct debit
+                          </span>
+                        )}
                       </div>
                     </td>
                     <td className="py-4 text-zinc-400">{client.phone}</td>
@@ -436,7 +467,9 @@ export default function ClientsPage() {
                           title={`${client.collectionExclusionReason ?? "Excluido"} — pausado hasta el ${new Date(
                             client.collectionExcludedUntil
                           ).toLocaleDateString("en-US")}`}
-                          className="ml-2 rounded-full bg-green-500/20 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-green-400"
+                          className={`ml-2 rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${
+                            hasRegisteredPayment(client) ? "bg-green-500/20 text-green-400" : "bg-blue-500/20 text-blue-400"
+                          }`}
                         >
                           Excluded
                         </span>
@@ -801,7 +834,7 @@ export default function ClientsPage() {
                 {clients.length === 0 && (
                   <tr>
                     <td colSpan={24} className="py-8 text-center text-zinc-500">
-                      No clients registered
+                      {tab === "directDebit" ? "No customers with direct debit yet" : "No clients registered"}
                     </td>
                   </tr>
                 )}
@@ -867,7 +900,10 @@ export default function ClientsPage() {
 
       <ClientDetailModal
         clientId={detailId}
-        onClose={() => setDetailId(null)}
+        onClose={() => {
+          setDetailId(null)
+          loadClients()
+        }}
       />
 
       <ImportInvoicesModal

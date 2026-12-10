@@ -11,6 +11,8 @@ type Props = {
   subtitle?: string
   // Si se pasa, la tarjeta es un botón (ej. abrir Calls ya filtrado)
   onClick?: () => void
+  // Botón extra bajo el valor (ej. descargar un reporte); su clic no activa el de la tarjeta
+  action?: { label: string; onClick: () => void; busy?: boolean }
 
 }
 
@@ -23,7 +25,8 @@ export default function KpiCard({
   icon: Icon,
   size,
   subtitle,
-  onClick
+  onClick,
+  action
 
 }: Props) {
 
@@ -140,6 +143,21 @@ export default function KpiCard({
       </span>
 
       </div>
+
+      {action && (
+        <button
+          onClick={(e) => {
+            e.stopPropagation()
+            action.onClick()
+          }}
+          // Enter/espacio sobre este botón tampoco deben abrir la tarjeta
+          onKeyDown={(e) => e.stopPropagation()}
+          disabled={action.busy}
+          className="mt-3 rounded-lg bg-zinc-800 px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-zinc-700 disabled:opacity-50 cursor-pointer"
+        >
+          {action.label}
+        </button>
+      )}
 
     </div>
 

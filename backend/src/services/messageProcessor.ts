@@ -178,6 +178,16 @@ async function runWhatsappFlowTurn(
         status: result.outcome.type === 'domiciliado' ? 'closed' : 'open',
         notes: `${exclusionReason} detectado por WhatsApp${detail ? `: "${detail}"` : ''}`,
       })
+      // Pago en proceso o reportado por WhatsApp: queda en el registro de pagos del cliente (la promesa se crea abajo)
+      if (result.outcome.type !== 'domiciliado') {
+        await PaymentPromise.create({
+          clientId,
+          kind: result.outcome.type === 'payment_in_process' ? 'in_process' : 'received',
+          promisedDate: new Date(),
+          notes: `${exclusionReason} detectado por WhatsApp`,
+          detectedByAI: true,
+        })
+      }
       await Client.findByIdAndUpdate(clientId, {
         collectionExcludedUntil: endOfCurrentMonthMexicoCity(),
         collectionExclusionReason: exclusionReason,

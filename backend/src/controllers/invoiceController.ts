@@ -4,7 +4,7 @@ import mongoose from "mongoose"
 import Invoice from "../models/Invoice"
 import Client from "../models/Client"
 import { loadExchangeRates, toMxn } from "../utils/currency"
-import { parseMexicanPhone, cleanContactName, parseExtension } from "../utils/importFields"
+import { parseMexicanPhone, cleanContactName, parseExtension, parseDirectDebit } from "../utils/importFields"
 
 // El saldo del cliente (`Client.debt`) no se captura a mano — es la suma de sus
 // facturas. Collector/TeamLeader/Aging tampoco se editan a mano en el cliente:
@@ -136,6 +136,8 @@ const HEADER_ALIASES: Record<string, string[]> = {
   teamLeader: ["tl", "team leader", "teamleader"],
   currencyCode: ["currency code", "moneda"],
   customerCountry: ["customer country", "pais del cliente"],
+  // Pago domiciliado. Nombres supuestos: todavía no se tiene un reporte de ejemplo con esta columna
+  directDebit: ["pago domiciliado", "pagos domiciliados", "domiciliado", "domiciliacion", "direct debit", "auto debit", "autopay"],
 }
 
 function normalizeHeader(value: unknown): string {
@@ -230,6 +232,7 @@ export async function importInvoices(req: Request, res: Response) {
       teamLeader: string | null
       currencyCode: string | null
       customerCountry: string | null
+      directDebit: boolean | null
     }
 
     const rows: ParsedRow[] = []
@@ -276,6 +279,7 @@ export async function importInvoices(req: Request, res: Response) {
         teamLeader: toStringOrNull(cellValue("teamLeader")),
         currencyCode: toStringOrNull(cellValue("currencyCode")),
         customerCountry: toStringOrNull(cellValue("customerCountry")),
+        directDebit: parseDirectDebit(cellValue("directDebit")),
       })
     })
 
@@ -440,6 +444,8 @@ export async function importInvoices(req: Request, res: Response) {
     let modifiedCount = 0
     let contactsFromFile = 0
     let extensionsSet = 0
+    // null = el archivo no trae la columna de domiciliados (no se toca a nadie)
+    let directDebit: { yes: number; partial: number; unreadable: number } | null = null
     if (ops.length > 0) {
       const result = await Invoice.bulkWrite(ops, { ordered: false })
       upsertedCount = result.upsertedCount ?? 0
@@ -486,6 +492,33 @@ export async function importInvoices(req: Request, res: Response) {
         }
       }
       if (contactOps.length > 0) await Client.bulkWrite(contactOps, { ordered: false })
+
+      // Pago domiciliado: el reporte trae una fila por factura. El cliente cuenta como domiciliado solo si TODAS sus
+      // facturas del archivo lo están (si alguna se paga aparte, hay que seguir cobrándola). Solo se toca si el
+      // archivo trae la columna; un valor que no se entiende deja al cliente como estaba y se reporta.
+      if (colByField.directDebit) {
+        const valuesByClientId = new Map<string, (boolean | null)[]>()
+        for (const row of rows) {
+          const clientId = clientIdByCustomerId.get(row.customerId)
+          if (!clientId) continue
+          const values = valuesByClientId.get(String(clientId)) ?? []
+          values.push(row.directDebit)
+          valuesByClientId.set(String(clientId), values)
+        }
+        directDebit = { yes: 0, partial: 0, unreadable: 0 }
+        const debitOps: any[] = []
+        for (const [clientId, values] of valuesByClientId) {
+          if (values.includes(null)) {
+            directDebit.unreadable++
+            continue
+          }
+          const all = values.every(Boolean)
+          if (all) directDebit.yes++
+          else if (values.some(Boolean)) directDebit.partial++
+          debitOps.push({ updateOne: { filter: { _id: clientId }, update: { $set: { directDebit: all } } } })
+        }
+        if (debitOps.length > 0) await Client.bulkWrite(debitOps, { ordered: false })
+      }
     }
 
     // Teléfonos de clientes que YA existían: si el archivo trae uno válido y distinto, REEMPLAZA al
@@ -544,6 +577,7 @@ export async function importInvoices(req: Request, res: Response) {
       unratedCurrencies: [...unratedCurrencies],
       contactsFromFile,
       extensionsSet,
+      directDebit,
       phonesUpdated,
       phonesReformatted,
       phoneConflicts,

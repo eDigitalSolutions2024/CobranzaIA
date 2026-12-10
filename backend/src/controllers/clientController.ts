@@ -141,6 +141,9 @@ export async function getClients(req: Request, res: Response) {
     // Más los filtros del dashboard (country, collectorId, team, teamLeader, collector)
     const filter: Record<string, any> = { ...buildClientReportFilter(req.query) }
     if (search) filter.name = { $regex: search, $options: "i" }
+    // Pestaña "Direct debit" de Customer; el total de esa pestaña se manda siempre, para su contador
+    const allFilter = { ...filter }
+    if (req.query.directDebit === "true") filter.directDebit = true
     // Orden opcional (tarjeta "Filtrado en página de clientes automáticamente de deuda mayor
     // a menor"): la tabla de clientes pide debt_desc; sin parámetro se mantiene el orden de
     // siempre (más recientes primero), que usan el dashboard y otras pantallas. _id como
@@ -160,12 +163,13 @@ export async function getClients(req: Request, res: Response) {
     const query = Client.find(filter).sort(sort)
     if (sortKey.startsWith("name_")) query.collation({ locale: "es", strength: 1 })
 
-    const [clients, total] = await Promise.all([
+    const [clients, total, directDebitTotal] = await Promise.all([
       query.skip(skip).limit(limit).lean(),
       Client.countDocuments(filter),
+      Client.countDocuments({ ...allFilter, directDebit: true }),
     ])
 
-    res.json({ clients, total, page, pages: Math.ceil(total / limit) })
+    res.json({ clients, total, page, pages: Math.ceil(total / limit), directDebitTotal })
   } catch (error) {
     console.log("Error getClients:", error)
     res.status(500).json({ message: "Error obteniendo clientes" })

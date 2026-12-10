@@ -74,6 +74,7 @@ export const CLIENT_EXPORT_COLUMNS: Partial<ExcelJS.Column>[] = [
   { header: "Contact Email", key: "contactEmail", width: 26 },
   { header: "Excluded Until", key: "collectionExcludedUntil", width: 16 },
   { header: "Exclusion Reason", key: "collectionExclusionReason", width: 26 },
+  { header: "Direct Debit", key: "directDebit", width: 12 },
   { header: "Scheduled Callback", key: "scheduledCallbackAt", width: 18 },
   { header: "Payment Promise", key: "paymentPromiseAmount", width: 16 },
   { header: "Date Promise", key: "datePromise", width: 16 },
@@ -135,6 +136,7 @@ export function toClientExportRow(c: any): Record<string, unknown> {
     // Fin de mes en hora de CDMX: se resta el desfase para que Excel muestre el último día y no el 1 siguiente
     collectionExcludedUntil: excluded ? new Date(new Date(c.collectionExcludedUntil).getTime() - 6 * 3600_000) : null,
     collectionExclusionReason: excluded ? c.collectionExclusionReason || "" : "",
+    directDebit: yesNo(c.directDebit),
     scheduledCallbackAt: toDate(c.scheduledCallbackAt),
     paymentPromiseAmount: c.paymentPromiseAmount ?? "",
     datePromise: toDate(c.datePromise),

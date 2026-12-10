@@ -23,15 +23,22 @@ export function paymentExclusionReason(disposition: string): string | null {
   return REASON_BY_DISPOSITION[disposition] ?? null
 }
 
-// Solo si no está ya excluido: no se pisa un motivo más preciso (ej. "Pago en proceso — tesorería")
-function notCurrentlyExcluded(now: Date) {
-  return { $or: [{ collectionExcludedUntil: null }, { collectionExcludedUntil: { $lte: now } }] }
+// Solo si no está ya excluido por un pago: no se pisa un motivo más preciso (ej. "Pago en proceso — tesorería").
+// Una exclusión por otro motivo (número equivocado) sí se reemplaza: el pago es lo que importa mostrar.
+function notExcludedForPayment(now: Date) {
+  return {
+    $or: [
+      { collectionExcludedUntil: null },
+      { collectionExcludedUntil: { $lte: now } },
+      { collectionExclusionReason: { $not: /^(pago|promesa)/i } },
+    ],
+  }
 }
 
 export async function excludeForPayment(clientId: mongoose.Types.ObjectId | string, reason: string): Promise<void> {
   const now = new Date()
   await Client.updateOne(
-    { _id: clientId, ...notCurrentlyExcluded(now) },
+    { _id: clientId, ...notExcludedForPayment(now) },
     { collectionExcludedUntil: endOfCurrentMonthMexicoCity(), collectionExclusionReason: reason, collectionExcludedAt: now }
   )
 }
@@ -72,7 +79,7 @@ export async function syncPaymentExclusions(): Promise<number> {
   let excluded = 0
   for (const [id, reason] of reasons) {
     const result = await Client.updateOne(
-      { _id: id, lastCallDisposition: { $ne: 'Payment refused' }, ...notCurrentlyExcluded(now) },
+      { _id: id, lastCallDisposition: { $ne: 'Payment refused' }, ...notExcludedForPayment(now) },
       { collectionExcludedUntil: endOfCurrentMonthMexicoCity(), collectionExclusionReason: reason, collectionExcludedAt: now }
     )
     excluded += result.modifiedCount

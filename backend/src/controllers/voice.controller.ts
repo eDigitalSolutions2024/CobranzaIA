@@ -11,6 +11,7 @@ import { DispositionStatus, nextActionFor } from '../config/disposition'
 import { runAction } from '../services/flowActions.service'
 import { applyFollowUpRules } from '../services/followUpEscalation.service'
 import { excludeForPayment, paymentExclusionReason } from '../services/paymentExclusion.service'
+import { recordPaymentFromCall } from '../services/paymentRecord.service'
 import { CLIENT_REPORT_FIELDS, buildClientReportFilter, splitFilterValues } from '../utils/reportFilters'
 import { CALL_EXPORT_COLUMNS, CLIENT_EXPORT_COLUMNS, toCallExportRow, toClientExportRow } from '../utils/clientExport'
 import AutomationSettings, { DEFAULT_RECORDING_RETENTION, type RecordingRetentionConfig, type VoiceEngine } from '../models/AutomationSettings'
@@ -100,6 +101,11 @@ async function applyDisposition(
     // Registró algo de pago: fuera de las llamadas automáticas hasta fin de mes (ver paymentExclusion.service.ts)
     const paymentReason = paymentExclusionReason(status)
     if (paymentReason) await excludeForPayment(clientId, paymentReason)
+    // El pago queda guardado con el cliente, aparte de la llamada (ver paymentRecord.service.ts)
+    if (paymentReason || status === 'Payment refused') {
+      const call = await Call.findById(callId).select('clientId callSid amount promiseDate createdAt').lean()
+      if (call) await recordPaymentFromCall(call as any, status)
+    }
   }
 }
 

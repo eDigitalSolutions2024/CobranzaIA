@@ -16,9 +16,11 @@ type CallStatProps = {
   label: string
   value: number
   total: number
+  // Para datos que no son parte del total de llamadas
+  hidePercentage?: boolean
 }
 
-function CallStat({ color, label, value, total }: CallStatProps) {
+function CallStat({ color, label, value, total, hidePercentage }: CallStatProps) {
   const percentage = total > 0 ? Math.round((value / total) * 100) : 0
 
   return (
@@ -26,7 +28,7 @@ function CallStat({ color, label, value, total }: CallStatProps) {
       <span className={`h-2.5 w-2.5 rounded-full ${color}`} />
       <h2 className="flex-1 text-2xl text-[var(--text-secondary)]">{label}</h2>
       <h2 className="text-2xl font-semibold text-white">{value}</h2>
-      <span className="w-12 text-right text-xs text-[var(--text-muted)]">({percentage}%)</span>
+      <span className="w-12 text-right text-xs text-[var(--text-muted)]">{hidePercentage ? "" : `(${percentage}%)`}</span>
     </div>
   )
 }
@@ -68,7 +70,7 @@ export default function VoiceCallsOverview({ callStats, onViewReport }: Props) {
 
         <div className="flex flex-1 flex-col gap-4">
           <CallStat color="bg-green-500" label="Completed" value={callStats.completed ?? 0} total={callStats.total ?? 0} />
-          <CallStat color="bg-blue-500" label="Payment promises" value={callStats.withPromise ?? 0} total={callStats.total ?? 0} />
+          <CallStat color="bg-blue-500" label="Payment promises" value={callStats.withPromise ?? 0} total={callStats.total ?? 0} hidePercentage />
           <CallStat color="bg-orange-500" label="Requires agent" value={callStats.requires_human ?? 0} total={callStats.total ?? 0} />
           <CallStat color="bg-slate-500" label="No answer / Voicemail" value={callStats.noAnswer ?? 0} total={callStats.total ?? 0} />
         </div>
